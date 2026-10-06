@@ -52,43 +52,71 @@ let
 
   # "3840x2160@60", "1920x1080@59.951", "2560x1440" -- the refresh suffix is optional and never
   # participates in geometry, so it is matched and discarded rather than parsed.
-  parseMode = s:
-    let m = builtins.match "([0-9]+)x([0-9]+)(@.*)?" s;
-    in if m == null then null
-    else { w = lib.toInt (builtins.elemAt m 0); h = lib.toInt (builtins.elemAt m 1); };
+  parseMode =
+    s:
+    let
+      m = builtins.match "([0-9]+)x([0-9]+)(@.*)?" s;
+    in
+    if m == null then
+      null
+    else
+      {
+        w = lib.toInt (builtins.elemAt m 0);
+        h = lib.toInt (builtins.elemAt m 1);
+      };
 
   # A raw modeline is nine whitespace-separated numbers followed by sync flags:
   #   <pixelclock> <hdisp> <hsyncstart> <hsyncend> <htotal> <vdisp> <vsyncstart> <vsyncend> <vtotal> [flags]
   # Only fields 2 and 6 (hdisp/vdisp) are geometry; everything else is timing and polarity, which
   # matter enormously at the wire (see the `modeline` option) and not at all to a rectangle.
-  parseModeline = s:
+  parseModeline =
+    s:
     let
-      toks = lib.filter (t: t != "")
-        (lib.splitString " " (lib.replaceStrings [ "\t" "\n" ] [ " " " " ] s));
+      toks = lib.filter (t: t != "") (
+        lib.splitString " " (lib.replaceStrings [ "\t" "\n" ] [ " " " " ] s)
+      );
       hd = builtins.elemAt toks 1;
       vd = builtins.elemAt toks 5;
     in
-    if lib.length toks < 9 then null
-    else if builtins.match "[0-9]+" hd == null || builtins.match "[0-9]+" vd == null then null
-    else { w = lib.toInt hd; h = lib.toInt vd; };
+    if lib.length toks < 9 then
+      null
+    else if builtins.match "[0-9]+" hd == null || builtins.match "[0-9]+" vd == null then
+      null
+    else
+      {
+        w = lib.toInt hd;
+        h = lib.toInt vd;
+      };
 
   # An output with no `mode` and no `modeline` runs at the panel's own preferred mode, which the
   # registry records as `nativeMode` -- so the registry is what makes the overlap check work for
   # the ordinary, mode-less layout entry instead of it giving up on every such output.
-  registryMode = o:
-    if o.monitor != null && monitors ? ${o.monitor}
-    then monitors.${o.monitor}.nativeMode
-    else null;
+  registryMode =
+    o: if o.monitor != null && monitors ? ${o.monitor} then monitors.${o.monitor}.nativeMode else null;
 
-  pixelSize = o:
-    if o.mode != null then parseMode o.mode
-    else if o.modeline != null then parseModeline o.modeline
-    else let nm = registryMode o; in if nm == null then null else parseMode nm;
+  pixelSize =
+    o:
+    if o.mode != null then
+      parseMode o.mode
+    else if o.modeline != null then
+      parseModeline o.modeline
+    else
+      let
+        nm = registryMode o;
+      in
+      if nm == null then null else parseMode nm;
 
   # A 90 or 270 turn (flipped or not) exchanges the axes: a 3840x2160 panel turned on its side
   # occupies 2160 logical columns and 3840 logical rows. Forgetting this is the classic way a
   # portrait monitor "overlaps nothing" in a config and overlaps everything on screen.
-  swapsAxes = t: lib.elem t [ "90" "270" "flipped-90" "flipped-270" ];
+  swapsAxes =
+    t:
+    lib.elem t [
+      "90"
+      "270"
+      "flipped-90"
+      "flipped-270"
+    ];
 
   # POSITION AND SIZE ARE LOGICAL PIXELS, not physical ones -- that is the coordinate space both
   # compositors lay outputs out in, and it is what `position` means. Logical size is the mode's
@@ -96,7 +124,8 @@ let
   # division: Nix's `/` on two integers truncates, and a 2560-wide panel at scale 1.5 is 1706.67
   # logical columns, not 1706 -- a rounding error of that size is exactly large enough to turn a
   # real one-pixel overlap into a clean-looking layout.
-  logicalSize = o:
+  logicalSize =
+    o:
     let
       px = pixelSize o;
       s = if o.scale == null then 1.0 else o.scale;
@@ -110,17 +139,28 @@ let
   # Every assertion below has to name the offending entry precisely, and `outputs` is a LIST, so
   # the index is the only address it has. Carrying it alongside the value from the start is what
   # lets each message say `nixdisplay.layouts.docked.outputs[2]` rather than "an output".
-  entriesOf = lname: l: lib.imap0 (i: o: { layout = lname; index = i; output = o; }) l.outputs;
+  entriesOf =
+    lname: l:
+    lib.imap0 (i: o: {
+      layout = lname;
+      index = i;
+      output = o;
+    }) l.outputs;
   allEntries = lib.concatLists (lib.mapAttrsToList entriesOf cfg);
 
   # How a message refers to an entry. Deliberately quotes the selector the consumer actually
   # wrote, so the error text can be grepped straight back into the config.
-  selectorOf = o:
-    if o.monitor != null then ''monitor "${o.monitor}"''
-    else if o.connector != null then ''connector "${o.connector}"''
-    else "an output naming neither a monitor nor a connector";
+  selectorOf =
+    o:
+    if o.monitor != null then
+      ''monitor "${o.monitor}"''
+    else if o.connector != null then
+      ''connector "${o.connector}"''
+    else
+      "an output naming neither a monitor nor a connector";
 
-  addressOf = e: "nixdisplay.layouts.${e.layout}.outputs[${toString e.index}] (${selectorOf e.output})";
+  addressOf =
+    e: "nixdisplay.layouts.${e.layout}.outputs[${toString e.index}] (${selectorOf e.output})";
 
   # ── Per-layout geometry: only ENABLED outputs occupy space ──────────────────────────────────
   #
@@ -132,29 +172,43 @@ let
 
   # Pairwise combinations without repetition -- every unordered pair exactly once, so a colliding
   # pair is reported once rather than twice with the names swapped.
-  pairsOf = xs:
-    lib.concatLists (lib.imap0 (i: a: map (b: { inherit a b; }) (lib.drop (i + 1) xs)) xs);
+  pairsOf =
+    xs: lib.concatLists (lib.imap0 (i: a: map (b: { inherit a b; }) (lib.drop (i + 1) xs)) xs);
 
-  rectOf = e:
-    let sz = logicalSize e.output; in
-    if sz == null || e.output.position == null then null
-    else { x = e.output.position.x * 1.0; y = e.output.position.y * 1.0; inherit (sz) w h; };
+  rectOf =
+    e:
+    let
+      sz = logicalSize e.output;
+    in
+    if sz == null || e.output.position == null then
+      null
+    else
+      {
+        x = e.output.position.x * 1.0;
+        y = e.output.position.y * 1.0;
+        inherit (sz) w h;
+      };
 
   # `builtins.toString` renders EVERY float with six decimal places, so an honest rectangle comes
   # out as "1920.000000x1080.000000" and the one message a human reads while hunting an overlap is
   # mostly zeros. Trim a wholly-zero fraction, and trailing zeros otherwise -- 1706.666667 (a
   # 2560-wide panel at scale 1.5, a real value) must survive intact.
-  renderNum = n:
+  renderNum =
+    n:
     let
       s = toString n;
       integral = builtins.match "(-?[0-9]+)\\.0*" s;
       trimmed = builtins.match "(-?[0-9]+\\.[0-9]*[1-9])0*" s;
     in
-    if integral != null then builtins.elemAt integral 0
-    else if trimmed != null then builtins.elemAt trimmed 0
-    else s;
+    if integral != null then
+      builtins.elemAt integral 0
+    else if trimmed != null then
+      builtins.elemAt trimmed 0
+    else
+      s;
 
-  renderRect = r:
+  renderRect =
+    r:
     "${renderNum r.w}x${renderNum r.h} logical at (${renderNum r.x}, ${renderNum r.y})"
     + ", spanning x ${renderNum r.x}..${renderNum (r.x + r.w)}"
     + " and y ${renderNum r.y}..${renderNum (r.y + r.h)}";
@@ -164,30 +218,37 @@ let
   # be strict on both sides or every side-by-side desk fails to build.
   overlaps = p: q: p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
 
-  overlappingPairs = lib.concatLists (lib.mapAttrsToList
-    (lname: l:
-      let placed = lib.filter (e: rectOf e != null) (enabledEntries lname l);
-      in lib.filter (pr: overlaps (rectOf pr.a) (rectOf pr.b)) (pairsOf placed))
-    cfg);
+  overlappingPairs = lib.concatLists (
+    lib.mapAttrsToList (
+      lname: l:
+      let
+        placed = lib.filter (e: rectOf e != null) (enabledEntries lname l);
+      in
+      lib.filter (pr: overlaps (rectOf pr.a) (rectOf pr.b)) (pairsOf placed)
+    ) cfg
+  );
 
   # An enabled, positioned output whose size cannot be computed from anything available. Not an
   # error -- the layout is legal and the compositor will use the panel's preferred mode -- but the
   # overlap check above cannot see it, and silently checking less than the config says is exactly
   # the class of failure this module exists to remove. So it says so.
-  unsizedPlaced = lib.concatLists (lib.mapAttrsToList
-    (lname: l: lib.filter
-      (e: e.output.position != null && logicalSize e.output == null)
-      (enabledEntries lname l))
-    cfg);
+  unsizedPlaced = lib.concatLists (
+    lib.mapAttrsToList (
+      lname: l:
+      lib.filter (e: e.output.position != null && logicalSize e.output == null) (enabledEntries lname l)
+    ) cfg
+  );
 
-  partiallyPositioned = lib.concatLists (lib.mapAttrsToList
-    (lname: l:
+  partiallyPositioned = lib.concatLists (
+    lib.mapAttrsToList (
+      lname: l:
       let
         anyPositioned = lib.any (o: o.position != null) l.outputs;
         missing = lib.filter (e: e.output.position == null) (enabledEntries lname l);
       in
-      lib.optionals anyPositioned missing)
-    cfg);
+      lib.optionals anyPositioned missing
+    ) cfg
+  );
 
   outputModule = {
     options = {
@@ -230,7 +291,10 @@ let
       };
 
       match = mkOption {
-        type = types.enum [ "identity" "connector" ];
+        type = types.enum [
+          "identity"
+          "connector"
+        ];
         default = "identity";
         description = ''
           Which of the two matcher spellings the compositor should emit for this output:
@@ -316,18 +380,20 @@ let
       };
 
       position = mkOption {
-        type = types.nullOr (types.submodule {
-          options = {
-            x = mkOption {
-              type = types.int;
-              description = "Logical-pixel X of this output's top-left corner.";
+        type = types.nullOr (
+          types.submodule {
+            options = {
+              x = mkOption {
+                type = types.int;
+                description = "Logical-pixel X of this output's top-left corner.";
+              };
+              y = mkOption {
+                type = types.int;
+                description = "Logical-pixel Y of this output's top-left corner.";
+              };
             };
-            y = mkOption {
-              type = types.int;
-              description = "Logical-pixel Y of this output's top-left corner.";
-            };
-          };
-        });
+          }
+        );
         default = null;
         description = ''
           Top-left corner in the compositor's LOGICAL pixel space, or `null`.
@@ -439,19 +505,22 @@ in
     # ── EXACTLY ONE SELECTOR ──────────────────────────────────────────────────────────────────
     # Neither set addresses nothing; both set leaves it undecidable which matcher a compositor
     # should emit, and picking one silently would mean the config and the screen disagree.
-    map
-      (e: {
-        assertion = false;
-        message = ''
-          nixdisplay.layouts.${e.layout}.outputs[${toString e.index}] sets
-          ${if e.output.monitor != null then "BOTH `monitor` and `connector`" else "NEITHER `monitor` nor `connector`"}.
-          Exactly one must be set: an output is addressed either by a `nixdisplay.monitors` slug
-          (matched on the EDID identity triple, follows the panel between hosts) or by a connector
-          name on this host (matched on the socket, stays with the machine). Those are the only
-          two matchers either compositor has.
-        '';
-      })
-      (lib.filter (e: (e.output.monitor == null) == (e.output.connector == null)) allEntries)
+    map (e: {
+      assertion = false;
+      message = ''
+        nixdisplay.layouts.${e.layout}.outputs[${toString e.index}] sets
+        ${
+          if e.output.monitor != null then
+            "BOTH `monitor` and `connector`"
+          else
+            "NEITHER `monitor` nor `connector`"
+        }.
+        Exactly one must be set: an output is addressed either by a `nixdisplay.monitors` slug
+        (matched on the EDID identity triple, follows the panel between hosts) or by a connector
+        name on this host (matched on the socket, stays with the machine). Those are the only
+        two matchers either compositor has.
+      '';
+    }) (lib.filter (e: (e.output.monitor == null) == (e.output.connector == null)) allEntries)
 
     # ── `match` MUST AGREE WITH THE SELECTOR, BOTH WAYS ───────────────────────────────────────
     # `match = "identity"` with no monitor has no identity triple to emit; `match = "connector"`
@@ -459,89 +528,89 @@ in
     # nothing, which neither compositor treats as an error -- the output just silently keeps its
     # defaults. Together these two also make an unidentifiable registry entry UNREFERENCEABLE,
     # which is the companion half of modules/monitors.nix's own assertion; see that file.
-    ++ map
-      (e: {
-        assertion = false;
-        message = ''
-          ${addressOf e} sets `match = "identity"` but no `monitor`. Identity matching emits the
-          `"<make> <model> <serial>"` triple from `nixdisplay.monitors.<name>.identifier`, and
-          there is no registry entry here to take it from. Either name a `monitor`, or set
-          `match = "connector"` to match the connector this entry does name.
-        '';
-      })
-      (lib.filter (e: e.output.match == "identity" && e.output.monitor == null) allEntries)
+    ++ map (e: {
+      assertion = false;
+      message = ''
+        ${addressOf e} sets `match = "identity"` but no `monitor`. Identity matching emits the
+        `"<make> <model> <serial>"` triple from `nixdisplay.monitors.<name>.identifier`, and
+        there is no registry entry here to take it from. Either name a `monitor`, or set
+        `match = "connector"` to match the connector this entry does name.
+      '';
+    }) (lib.filter (e: e.output.match == "identity" && e.output.monitor == null) allEntries)
 
-    ++ map
-      (e: {
-        assertion = false;
-        message = ''
-          ${addressOf e} sets `match = "connector"` but no `connector`. Connector matching emits a
-          connector NAME, which is a property of the socket on this host -- a
-          `nixdisplay.monitors` slug cannot supply one, because the registry is fleet-wide and a
-          roaming panel has no fixed socket. Give this entry `connector = "<name>"` instead of (or
-          alongside a rewrite of) its `monitor` slug.
-        '';
-      })
-      (lib.filter (e: e.output.match == "connector" && e.output.connector == null) allEntries)
+    ++ map (e: {
+      assertion = false;
+      message = ''
+        ${addressOf e} sets `match = "connector"` but no `connector`. Connector matching emits a
+        connector NAME, which is a property of the socket on this host -- a
+        `nixdisplay.monitors` slug cannot supply one, because the registry is fleet-wide and a
+        roaming panel has no fixed socket. Give this entry `connector = "<name>"` instead of (or
+        alongside a rewrite of) its `monitor` slug.
+      '';
+    }) (lib.filter (e: e.output.match == "connector" && e.output.connector == null) allEntries)
 
     # ── A SLUG THE REGISTRY DOES NOT DECLARE ──────────────────────────────────────────────────
     # Rename/typo detection, and only meaningful when the registry module is actually composed --
     # a host that addresses only connectors imports no registry, and an empty-registry error there
     # would be an error about nothing.
-    ++ lib.optionals monitorsComposed (map
-      (e: {
+    ++ lib.optionals monitorsComposed (
+      map (e: {
         assertion = false;
         message = ''
           ${addressOf e} names the monitor slug "${e.output.monitor}", which
           `nixdisplay.monitors` does not declare. Declared slugs:
-          ${if monitors == { } then "  (none)" else lib.concatMapStringsSep "\n" (n: "            - ${n}") (lib.attrNames monitors)}
+          ${
+            if monitors == { } then
+              "  (none)"
+            else
+              lib.concatMapStringsSep "\n" (n: "            - ${n}") (lib.attrNames monitors)
+          }
         '';
-      })
-      (lib.filter (e: e.output.monitor != null && !(monitors ? ${e.output.monitor})) allEntries))
+      }) (lib.filter (e: e.output.monitor != null && !(monitors ? ${e.output.monitor})) allEntries)
+    )
 
     # ── ALL-OR-NOTHING POSITIONING ────────────────────────────────────────────────────────────
     # See the `position` option for the two silent drifts this prevents.
-    ++ map
-      (e: {
-        assertion = false;
-        message = ''
-          ${addressOf e} has no `position`, but another output in layout "${e.layout}" does.
-          Positioning is all-or-nothing across a layout's ENABLED outputs. sway/scroll auto-place
-          a position-less output to the right of the rightmost placed one in connector-appearance
-          order -- an order that is not stable across boots or dock re-enumerations -- and niri
-          auto-places it too. Either give every enabled output in this layout an explicit
-          position, or give none of them one and let the compositor arrange the whole set.
-        '';
-      })
-      partiallyPositioned
+    ++ map (e: {
+      assertion = false;
+      message = ''
+        ${addressOf e} has no `position`, but another output in layout "${e.layout}" does.
+        Positioning is all-or-nothing across a layout's ENABLED outputs. sway/scroll auto-place
+        a position-less output to the right of the rightmost placed one in connector-appearance
+        order -- an order that is not stable across boots or dock re-enumerations -- and niri
+        auto-places it too. Either give every enabled output in this layout an explicit
+        position, or give none of them one and let the compositor arrange the whole set.
+      '';
+    }) partiallyPositioned
 
     # ── OVERLAP ───────────────────────────────────────────────────────────────────────────────
     # The check that makes niri's silent discard impossible to reach. Rectangles are LOGICAL
     # pixels: mode size / scale, axes exchanged by a 90/270 transform.
-    ++ map
-      (pr: {
-        assertion = false;
-        message = ''
-          nixdisplay.layouts.${pr.a.layout}: two enabled outputs overlap.
-            - ${selectorOf pr.a.output} at index ${toString pr.a.index}: ${renderRect (rectOf pr.a)}
-            - ${selectorOf pr.b.output} at index ${toString pr.b.index}: ${renderRect (rectOf pr.b)}
-          niri does not reject an overlapping position: it SILENTLY DISCARDS the configured
-          position of whichever output it places second, auto-places it instead, and logs one warn
-          line -- so the running layout stops matching this file with nothing on screen to say so.
-          Note these are LOGICAL pixels (mode size divided by `scale`, width and height exchanged
-          by a 90/270 transform), which is the space `position` is expressed in; a 3840x2160 panel
-          at scale 2 occupies 1920x1080, not 3840x2160.
-        '';
-      })
-      overlappingPairs;
+    ++ map (pr: {
+      assertion = false;
+      message = ''
+        nixdisplay.layouts.${pr.a.layout}: two enabled outputs overlap.
+          - ${selectorOf pr.a.output} at index ${toString pr.a.index}: ${renderRect (rectOf pr.a)}
+          - ${selectorOf pr.b.output} at index ${toString pr.b.index}: ${renderRect (rectOf pr.b)}
+        niri does not reject an overlapping position: it SILENTLY DISCARDS the configured
+        position of whichever output it places second, auto-places it instead, and logs one warn
+        line -- so the running layout stops matching this file with nothing on screen to say so.
+        Note these are LOGICAL pixels (mode size divided by `scale`, width and height exchanged
+        by a 90/270 transform), which is the space `position` is expressed in; a 3840x2160 panel
+        at scale 2 occupies 1920x1080, not 3840x2160.
+      '';
+    }) overlappingPairs;
 
-  config.warnings = map
-    (e: ''
-      ${addressOf e} is enabled and positioned, but its logical size cannot be computed: it pins
-      no `mode`, carries no `modeline`, and ${if e.output.monitor == null then "addresses a connector, so there is no registry entry to take a `nativeMode` from" else "its `nixdisplay.monitors` entry records no `nativeMode`"}.
-      This layout is legal -- the compositor will use the panel's preferred mode -- but the
-      overlap check above could not include this output, so it proves less than it appears to.
-      Record `nixdisplay.monitors.<name>.nativeMode`, or pin a `mode` here, to close the gap.
-    '')
-    unsizedPlaced;
+  config.warnings = map (e: ''
+    ${addressOf e} is enabled and positioned, but its logical size cannot be computed: it pins
+    no `mode`, carries no `modeline`, and ${
+      if e.output.monitor == null then
+        "addresses a connector, so there is no registry entry to take a `nativeMode` from"
+      else
+        "its `nixdisplay.monitors` entry records no `nativeMode`"
+    }.
+    This layout is legal -- the compositor will use the panel's preferred mode -- but the
+    overlap check above could not include this output, so it proves less than it appears to.
+    Record `nixdisplay.monitors.<name>.nativeMode`, or pin a `mode` here, to close the gap.
+  '') unsizedPlaced;
 }

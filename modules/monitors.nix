@@ -171,20 +171,22 @@ let
       };
 
       physicalSize = mkOption {
-        type = types.nullOr (types.submodule {
-          options = {
-            widthMm = mkOption {
-              type = types.ints.positive;
-              example = 941;
-              description = "Active image width in millimetres, as carried by EDID.";
+        type = types.nullOr (
+          types.submodule {
+            options = {
+              widthMm = mkOption {
+                type = types.ints.positive;
+                example = 941;
+                description = "Active image width in millimetres, as carried by EDID.";
+              };
+              heightMm = mkOption {
+                type = types.ints.positive;
+                example = 529;
+                description = "Active image height in millimetres, as carried by EDID.";
+              };
             };
-            heightMm = mkOption {
-              type = types.ints.positive;
-              example = 529;
-              description = "Active image height in millimetres, as carried by EDID.";
-            };
-          };
-        });
+          }
+        );
         default = null;
         description = ''
           The panel's physical active area, or `null`. Recorded rather than computed because EDID
@@ -246,19 +248,25 @@ let
   # Flattened into one list with its own provenance string, because the uniqueness assertion has
   # to name WHERE each colliding declaration lives — "two things collide" is not actionable, "this
   # monitor and that monitor's second alias collide" is.
-  identities = lib.concatLists (lib.mapAttrsToList
-    (slug: m:
-      [{ where = "nixdisplay.monitors.${slug}"; inherit (m) identifier; }]
-      ++ lib.imap0
-        (i: a: {
-          where = "nixdisplay.monitors.${slug}.aliases[${toString i}]";
-          inherit (a) identifier;
-        })
-        m.aliases)
-    cfg);
+  identities = lib.concatLists (
+    lib.mapAttrsToList (
+      slug: m:
+      [
+        {
+          where = "nixdisplay.monitors.${slug}";
+          inherit (m) identifier;
+        }
+      ]
+      ++ lib.imap0 (i: a: {
+        where = "nixdisplay.monitors.${slug}.aliases[${toString i}]";
+        inherit (a) identifier;
+      }) m.aliases
+    ) cfg
+  );
 
-  collisions = lib.filterAttrs (_: entries: lib.length entries > 1)
-    (lib.groupBy (e: e.identifier) identities);
+  collisions = lib.filterAttrs (_: entries: lib.length entries > 1) (
+    lib.groupBy (e: e.identifier) identities
+  );
 
   # ── The layout cross-check ───────────────────────────────────────────────────────────────────
   #
@@ -275,20 +283,27 @@ let
   # in the same commit that makes it.
   layouts = if config.nixdisplay ? layouts then config.nixdisplay.layouts else { };
 
-  slugReferences = lib.concatLists (lib.mapAttrsToList
-    (lname: l: lib.imap0 (i: o: { layout = lname; index = i; output = o; }) l.outputs)
-    layouts);
+  slugReferences = lib.concatLists (
+    lib.mapAttrsToList (
+      lname: l:
+      lib.imap0 (i: o: {
+        layout = lname;
+        index = i;
+        output = o;
+      }) l.outputs
+    ) layouts
+  );
 
   # Only a reference that (a) names a slug this registry actually declares, (b) whose panel has no
   # stable identity, and (c) asks to be matched by that identity anyway. A slug this registry does
   # not declare is layouts.nix's assertion to make, not this one's.
-  unidentifiableByIdentity = lib.filter
-    (r:
-      r.output.monitor != null
-      && cfg ? ${r.output.monitor}
-      && !cfg.${r.output.monitor}.identifiable
-      && r.output.match != "connector")
-    slugReferences;
+  unidentifiableByIdentity = lib.filter (
+    r:
+    r.output.monitor != null
+    && cfg ? ${r.output.monitor}
+    && !cfg.${r.output.monitor}.identifiable
+    && r.output.match != "connector"
+  ) slugReferences;
 in
 {
   options.nixdisplay.monitors = mkOption {
@@ -325,22 +340,20 @@ in
     # ambiguous match that errors, it is niri #734 — workspace assignment silently attaches to the
     # wrong panel, and on the reported path takes the compositor down with it. Aliases count,
     # because a compositor cannot tell an alias from a monitor; both are just strings on the wire.
-    lib.mapAttrsToList
-      (identifier: entries: {
-        assertion = false;
-        message = ''
-          nixdisplay.monitors: ${toString (lib.length entries)} declarations resolve to the SAME
-          output identity "${identifier}":
-          ${lib.concatMapStringsSep "\n" (e: "            - ${e.where}") entries}
-          Both niri and scroll/sway match outputs on exactly this string and key remembered
-          workspaces to it, so a duplicate does not produce an "ambiguous output" error — it
-          produces workspace assignments attached to whichever panel resolved first (niri #734).
-          Give the colliding panels distinguishing EDID serials, or, if they genuinely share one
-          (two identical units of a model that ships no 0xFF descriptor), stop addressing them by
-          identity and give each layout entry an explicit `connector` instead.
-        '';
-      })
-      collisions
+    lib.mapAttrsToList (identifier: entries: {
+      assertion = false;
+      message = ''
+        nixdisplay.monitors: ${toString (lib.length entries)} declarations resolve to the SAME
+        output identity "${identifier}":
+        ${lib.concatMapStringsSep "\n" (e: "            - ${e.where}") entries}
+        Both niri and scroll/sway match outputs on exactly this string and key remembered
+        workspaces to it, so a duplicate does not produce an "ambiguous output" error — it
+        produces workspace assignments attached to whichever panel resolved first (niri #734).
+        Give the colliding panels distinguishing EDID serials, or, if they genuinely share one
+        (two identical units of a model that ships no 0xFF descriptor), stop addressing them by
+        identity and give each layout entry an explicit `connector` instead.
+      '';
+    }) collisions
 
     # ── AN UNIDENTIFIABLE PANEL ADDRESSED BY IDENTITY ─────────────────────────────────────────
     # `identifiable = false` means the triple this panel produces is shared with every other unit
@@ -353,21 +366,19 @@ in
     # UNREFERENCEABLE — `match = "identity"` fails here, `match = "connector"` fails there for
     # want of a connector name — which is exactly the intent: declare the panel in the registry
     # for the record, address it in layouts by its socket.
-    ++ map
-      (r: {
-        assertion = false;
-        message = ''
-          nixdisplay.layouts.${r.layout}.outputs[${toString r.index}] addresses the monitor
-          "${r.output.monitor}" by identity (match = "${r.output.match}"), but that panel's
-          `identifiable` is false: its EDID carries no 0xFF serial descriptor, or carries only
-          libdisplay-info's `0x`+8-hex-digit rendering of the numeric serial field, which is
-          regularly a per-model constant. Its identity string
-          "${cfg.${r.output.monitor}.identifier}" is therefore shared with every other unit of
-          this model, and two outputs resolving to one identity corrupts remembered workspace
-          assignment on both compositors (niri #734) rather than erroring.
-          Address this output by its socket instead: replace `monitor = "${r.output.monitor}"`
-          with `connector = "<name>"` and `match = "connector"`.
-        '';
-      })
-      unidentifiableByIdentity;
+    ++ map (r: {
+      assertion = false;
+      message = ''
+        nixdisplay.layouts.${r.layout}.outputs[${toString r.index}] addresses the monitor
+        "${r.output.monitor}" by identity (match = "${r.output.match}"), but that panel's
+        `identifiable` is false: its EDID carries no 0xFF serial descriptor, or carries only
+        libdisplay-info's `0x`+8-hex-digit rendering of the numeric serial field, which is
+        regularly a per-model constant. Its identity string
+        "${cfg.${r.output.monitor}.identifier}" is therefore shared with every other unit of
+        this model, and two outputs resolving to one identity corrupts remembered workspace
+        assignment on both compositors (niri #734) rather than erroring.
+        Address this output by its socket instead: replace `monitor = "${r.output.monitor}"`
+        with `connector = "<name>"` and `match = "connector"`.
+      '';
+    }) unidentifiableByIdentity;
 }

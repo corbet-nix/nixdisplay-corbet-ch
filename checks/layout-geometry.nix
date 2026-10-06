@@ -9,111 +9,294 @@
 # the screen quietly stops matching the config. Every fixture below is therefore paired: one that
 # must fire and one one logical pixel away that must not, because an off-by-one in either
 # direction is invisible at runtime.
-{ pkgs, lib ? pkgs.lib }:
+{
+  pkgs,
+  lib ? pkgs.lib,
+}:
 let
   support = import ./support.nix { inherit pkgs lib; };
-  inherit (support) evalWith firedMessages matching countMatching report;
+  inherit (support)
+    evalWith
+    firedMessages
+    matching
+    countMatching
+    report
+    ;
 
-  layoutsOnly = defs: evalWith [ ../modules/layouts.nix { nixdisplay.layouts = defs; } ];
+  layoutsOnly =
+    defs:
+    evalWith [
+      ../modules/layouts.nix
+      { nixdisplay.layouts = defs; }
+    ];
 
-  withRegistry = mon: lay: evalWith [
-    ../modules/monitors.nix
-    ../modules/layouts.nix
-    { nixdisplay.monitors = mon; nixdisplay.layouts = lay; }
-  ];
+  withRegistry =
+    mon: lay:
+    evalWith [
+      ../modules/monitors.nix
+      ../modules/layouts.nix
+      {
+        nixdisplay.monitors = mon;
+        nixdisplay.layouts = lay;
+      }
+    ];
 
   # One layout named `desk`, so every message infix below is stable.
-  desk = outputs: layoutsOnly { desk = { description = "fixture"; inherit outputs; }; };
+  desk =
+    outputs:
+    layoutsOnly {
+      desk = {
+        description = "fixture";
+        inherit outputs;
+      };
+    };
 
   at = x: y: { inherit x y; };
-  hd = { mode = "1920x1080@60"; };
+  hd = {
+    mode = "1920x1080@60";
+  };
 
   # Two side-by-side 1080p panels, the single most common correct layout there is. The pair proves
   # the comparison is strict on both sides: touching edges are adjacent, one pixel of overlap is
   # not.
   adjacent = desk [
-    ({ connector = "DP-1"; match = "connector"; position = at 0 0; } // hd)
-    ({ connector = "DP-2"; match = "connector"; position = at 1920 0; } // hd)
+    (
+      {
+        connector = "DP-1";
+        match = "connector";
+        position = at 0 0;
+      }
+      // hd
+    )
+    (
+      {
+        connector = "DP-2";
+        match = "connector";
+        position = at 1920 0;
+      }
+      // hd
+    )
   ];
   overlapping = desk [
-    ({ connector = "DP-1"; match = "connector"; position = at 0 0; } // hd)
-    ({ connector = "DP-2"; match = "connector"; position = at 1919 0; } // hd)
+    (
+      {
+        connector = "DP-1";
+        match = "connector";
+        position = at 0 0;
+      }
+      // hd
+    )
+    (
+      {
+        connector = "DP-2";
+        match = "connector";
+        position = at 1919 0;
+      }
+      // hd
+    )
   ];
 
   # SCALE: a 3840x2160 panel at scale 2 occupies 1920x1080 LOGICAL pixels, which is the space
   # `position` is expressed in. Ignoring the divisor would make the neighbour at x=1920 overlap.
-  scaled = boundary: desk [
-    { connector = "DP-1"; match = "connector"; mode = "3840x2160@60"; scale = 2; position = at 0 0; }
-    ({ connector = "DP-2"; match = "connector"; position = at boundary 0; } // hd)
-  ];
+  scaled =
+    boundary:
+    desk [
+      {
+        connector = "DP-1";
+        match = "connector";
+        mode = "3840x2160@60";
+        scale = 2;
+        position = at 0 0;
+      }
+      (
+        {
+          connector = "DP-2";
+          match = "connector";
+          position = at boundary 0;
+        }
+        // hd
+      )
+    ];
 
   # TRANSFORM + SCALE together: 3840x2160 at scale 2 is 1920x1080 logical, and a 270 turn exchanges
   # the axes to 1080x1920. A neighbour at x=1500 clears the turned panel and would NOT clear the
   # unturned one — so this pair proves the swap is applied rather than merely present.
-  turned = boundary: desk [
-    {
-      connector = "DP-1";
-      match = "connector";
-      mode = "3840x2160@60";
-      scale = 2;
-      transform = "270";
-      position = at 0 0;
-    }
-    ({ connector = "DP-2"; match = "connector"; position = at boundary 0; } // hd)
-  ];
+  turned =
+    boundary:
+    desk [
+      {
+        connector = "DP-1";
+        match = "connector";
+        mode = "3840x2160@60";
+        scale = 2;
+        transform = "270";
+        position = at 0 0;
+      }
+      (
+        {
+          connector = "DP-2";
+          match = "connector";
+          position = at boundary 0;
+        }
+        // hd
+      )
+    ];
 
   # A 1080p60 modeline carrying POSITIVE h/v sync — the ast2500 case that is the whole reason the
   # option exists. Geometry comes from fields 2 and 6; the polarity is passed through untouched.
-  modelined = boundary: desk [
-    {
-      connector = "VGA-1";
-      match = "connector";
-      modeline = "148.50 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync";
-      position = at 0 0;
-    }
-    ({ connector = "DP-2"; match = "connector"; position = at boundary 0; } // hd)
-  ];
+  modelined =
+    boundary:
+    desk [
+      {
+        connector = "VGA-1";
+        match = "connector";
+        modeline = "148.50 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync";
+        position = at 0 0;
+      }
+      (
+        {
+          connector = "DP-2";
+          match = "connector";
+          position = at boundary 0;
+        }
+        // hd
+      )
+    ];
 
   # No mode, no modeline: the size must come from the registry's `nativeMode`, or the overlap
   # check silently covers less than the config implies.
-  fromRegistry = boundary: withRegistry
-    { big = { make = "Dell Inc."; model = "DELL U4323QE"; serial = "9BQR2P3"; nativeMode = "3840x2160@60"; }; }
-    {
-      desk = {
-        description = "fixture";
-        outputs = [
-          { monitor = "big"; position = at 0 0; }
-          ({ connector = "DP-2"; match = "connector"; position = at boundary 0; } // hd)
-        ];
+  fromRegistry =
+    boundary:
+    withRegistry
+      {
+        big = {
+          make = "Dell Inc.";
+          model = "DELL U4323QE";
+          serial = "9BQR2P3";
+          nativeMode = "3840x2160@60";
+        };
+      }
+      {
+        desk = {
+          description = "fixture";
+          outputs = [
+            {
+              monitor = "big";
+              position = at 0 0;
+            }
+            (
+              {
+                connector = "DP-2";
+                match = "connector";
+                position = at boundary 0;
+              }
+              // hd
+            )
+          ];
+        };
       };
-    };
 
   unsizable = desk [
-    { connector = "DP-1"; match = "connector"; position = at 0 0; }
-    ({ connector = "DP-2"; match = "connector"; position = at 0 0; } // hd)
+    {
+      connector = "DP-1";
+      match = "connector";
+      position = at 0 0;
+    }
+    (
+      {
+        connector = "DP-2";
+        match = "connector";
+        position = at 0 0;
+      }
+      // hd
+    )
   ];
 
-  bothSelectors = desk [{ monitor = "x"; connector = "DP-1"; }];
-  neitherSelector = desk [{ mode = "1920x1080@60"; }];
-  identityWithoutMonitor = desk [{ connector = "DP-1"; }];
-  connectorWithoutConnector = desk [{ monitor = "x"; match = "connector"; }];
-  unknownSlug = withRegistry
-    { known = { make = "A"; model = "B"; serial = "C"; }; }
-    { desk = { description = "fixture"; outputs = [{ monitor = "typo"; }]; }; };
+  bothSelectors = desk [
+    {
+      monitor = "x";
+      connector = "DP-1";
+    }
+  ];
+  neitherSelector = desk [ { mode = "1920x1080@60"; } ];
+  identityWithoutMonitor = desk [ { connector = "DP-1"; } ];
+  connectorWithoutConnector = desk [
+    {
+      monitor = "x";
+      match = "connector";
+    }
+  ];
+  unknownSlug =
+    withRegistry
+      {
+        known = {
+          make = "A";
+          model = "B";
+          serial = "C";
+        };
+      }
+      {
+        desk = {
+          description = "fixture";
+          outputs = [ { monitor = "typo"; } ];
+        };
+      };
 
   partial = desk [
-    ({ connector = "DP-1"; match = "connector"; position = at 0 0; } // hd)
-    ({ connector = "DP-2"; match = "connector"; } // hd)
+    (
+      {
+        connector = "DP-1";
+        match = "connector";
+        position = at 0 0;
+      }
+      // hd
+    )
+    (
+      {
+        connector = "DP-2";
+        match = "connector";
+      }
+      // hd
+    )
   ];
   partialButDisabled = desk [
-    ({ connector = "DP-1"; match = "connector"; position = at 0 0; } // hd)
-    ({ connector = "eDP-1"; match = "connector"; enable = false; } // hd)
+    (
+      {
+        connector = "DP-1";
+        match = "connector";
+        position = at 0 0;
+      }
+      // hd
+    )
+    (
+      {
+        connector = "eDP-1";
+        match = "connector";
+        enable = false;
+      }
+      // hd
+    )
   ];
   # A DISABLED output occupies no space, so it cannot overlap anything — the docked layout that
   # turns the laptop panel off while a monitor sits at the same origin is correct, not a clash.
   disabledAtSameOrigin = desk [
-    ({ connector = "DP-1"; match = "connector"; position = at 0 0; } // hd)
-    ({ connector = "eDP-1"; match = "connector"; enable = false; position = at 0 0; } // hd)
+    (
+      {
+        connector = "DP-1";
+        match = "connector";
+        position = at 0 0;
+      }
+      // hd
+    )
+    (
+      {
+        connector = "eDP-1";
+        match = "connector";
+        enable = false;
+        position = at 0 0;
+      }
+      // hd
+    )
   ];
 
   overlapCount = cfg: countMatching "two enabled outputs overlap" (firedMessages cfg);
@@ -130,21 +313,23 @@ let
     # explicitly. Inferring it would quietly swap two matchers with genuinely different stability
     # properties — an identity roams with the panel, a connector stays with the socket.
     "match=identity without a monitor is rejected" =
-      countMatching ''sets `match = "identity"` but no `monitor`'' (firedMessages identityWithoutMonitor) == 1;
+      countMatching ''sets `match = "identity"` but no `monitor`'' (firedMessages identityWithoutMonitor)
+      == 1;
 
     # The companion rule. Together with the one above and the exactly-one-selector rule, it makes
     # an unidentifiable registry entry UNREFERENCEABLE — which is the other half of
     # modules/monitors.nix's own assertion.
     "match=connector without a connector is rejected" =
-      countMatching ''sets `match = "connector"` but no `connector`'' (firedMessages connectorWithoutConnector) == 1;
+      countMatching ''sets `match = "connector"` but no `connector`'' (
+        firedMessages connectorWithoutConnector
+      ) == 1;
 
     # Rename/typo detection, and only reachable when the registry is composed at all: a host that
     # addresses only connectors imports no registry, and an error about an empty one would be an
     # error about nothing.
     "a monitor slug the registry does not declare is rejected" =
       countMatching "names the monitor slug" (firedMessages unknownSlug) == 1
-      && lib.hasInfix "known"
-        (lib.head (matching "names the monitor slug" (firedMessages unknownSlug)));
+      && lib.hasInfix "known" (lib.head (matching "names the monitor slug" (firedMessages unknownSlug)));
 
     # ── ALL-OR-NOTHING POSITIONING ────────────────────────────────────────────────────────────
     "a positioned layout with one unpositioned enabled output is rejected" =
@@ -158,7 +343,9 @@ let
     "one logical pixel of overlap is caught" = overlapCount overlapping == 1;
 
     "the overlap message names both outputs and both rectangles" =
-      let m = lib.head (matching "two enabled outputs overlap" (firedMessages overlapping)); in
+      let
+        m = lib.head (matching "two enabled outputs overlap" (firedMessages overlapping));
+      in
       lib.hasInfix ''connector "DP-1"'' m
       && lib.hasInfix ''connector "DP-2"'' m
       && lib.hasInfix "1920x1080 logical at (0, 0)" m
@@ -176,7 +363,9 @@ let
     "the transformed rectangle still catches a real overlap" = overlapCount (turned 1079) == 1;
 
     "the turned rectangle is reported with its axes exchanged" =
-      let m = lib.head (matching "two enabled outputs overlap" (firedMessages (turned 1079))); in
+      let
+        m = lib.head (matching "two enabled outputs overlap" (firedMessages (turned 1079)));
+      in
       lib.hasInfix "1080x1920 logical at (0, 0)" m;
 
     # ── GEOMETRY SOURCES ──────────────────────────────────────────────────────────────────────
@@ -192,49 +381,84 @@ let
       lib.length (lib.filter (w: lib.hasInfix "cannot be computed" w) unsizable.warnings) == 1
       && overlapCount unsizable == 0;
 
-    "a disabled output at the same origin does not overlap" =
-      overlapCount disabledAtSameOrigin == 0;
+    "a disabled output at the same origin does not overlap" = overlapCount disabledAtSameOrigin == 0;
 
     # ── TYPE-LEVEL GUARDS ─────────────────────────────────────────────────────────────────────
     # A zero or negative scale is not a scale; it would make every logical size infinite or
     # negative and the overlap arithmetic meaningless rather than merely wrong. Rejected by the
     # type, so it throws out of the module system and never reaches `assertions`.
-    "a zero scale is rejected by the type" =
-      support.evalThrows [
-        ../modules/layouts.nix
-        {
-          nixdisplay.layouts.desk = {
-            description = "fixture";
-            outputs = [{ connector = "DP-1"; match = "connector"; scale = 0; }];
-          };
-        }
-      ];
+    "a zero scale is rejected by the type" = support.evalThrows [
+      ../modules/layouts.nix
+      {
+        nixdisplay.layouts.desk = {
+          description = "fixture";
+          outputs = [
+            {
+              connector = "DP-1";
+              match = "connector";
+              scale = 0;
+            }
+          ];
+        };
+      }
+    ];
 
     # Integers and floats are both ordinary scales; demanding `2.0` would be a papercut with no
     # upside, and integer division must not silently truncate the fractional case.
     "an integer scale is accepted, and a fractional one divides properly" =
       overlapCount (scaled 1920) == 0
-      && overlapCount
-        (desk [
-          { connector = "DP-1"; match = "connector"; mode = "2560x1440@60"; scale = 1.5; position = at 0 0; }
-          ({ connector = "DP-2"; match = "connector"; position = at 1707 0; } // hd)
+      &&
+        overlapCount (desk [
+          {
+            connector = "DP-1";
+            match = "connector";
+            mode = "2560x1440@60";
+            scale = 1.5;
+            position = at 0 0;
+          }
+          (
+            {
+              connector = "DP-2";
+              match = "connector";
+              position = at 1707 0;
+            }
+            // hd
+          )
         ]) == 0
-      && overlapCount
-        (desk [
-          { connector = "DP-1"; match = "connector"; mode = "2560x1440@60"; scale = 1.5; position = at 0 0; }
-          ({ connector = "DP-2"; match = "connector"; position = at 1706 0; } // hd)
+      &&
+        overlapCount (desk [
+          {
+            connector = "DP-1";
+            match = "connector";
+            mode = "2560x1440@60";
+            scale = 1.5;
+            position = at 0 0;
+          }
+          (
+            {
+              connector = "DP-2";
+              match = "connector";
+              position = at 1706 0;
+            }
+            // hd
+          )
         ]) == 1;
 
-    "an unknown transform is rejected by the type" =
-      support.evalThrows [
-        ../modules/layouts.nix
-        {
-          nixdisplay.layouts.desk = {
-            description = "fixture";
-            outputs = [{ connector = "DP-1"; match = "connector"; transform = "rotate-90"; }];
-          };
-        }
-      ];
+    "an unknown transform is rejected by the type" = support.evalThrows [
+      ../modules/layouts.nix
+      {
+        nixdisplay.layouts.desk = {
+          description = "fixture";
+          outputs = [
+            {
+              connector = "DP-1";
+              match = "connector";
+              transform = "rotate-90";
+            }
+          ];
+        };
+      }
+    ];
   };
 in
 report "layout geometry" results

@@ -71,9 +71,12 @@ let
   # globbing), while an IDENTITY criteria goes through `fnmatch`. So a monitor whose `identifier`
   # deliberately contains a glob (`Foocorp ASDF *`) keeps working, and a connector name never
   # accidentally globs.
-  identityOf = mon:
-    let f = v: if v == null || v == "" then "Unknown" else v;
-    in "${f mon.make} ${f mon.model} ${f mon.serial}";
+  identityOf =
+    mon:
+    let
+      f = v: if v == null || v == "" then "Unknown" else v;
+    in
+    "${f mon.make} ${f mon.model} ${f mon.serial}";
 
   # ONE criteria per layout entry -- deliberately not the "identifier plus every alias" expansion
   # the compositor translators do (see nixscroll's `matcherNamesOf`). There, several stanzas for one
@@ -81,20 +84,31 @@ let
   # Here it would be actively wrong: rule 1 above requires EVERY listed output to be connected, so
   # naming both an identifier and its alias in one profile demands the same panel be plugged in
   # twice, and the profile could never match. Asserted against below rather than silently dropped.
-  criteriaOf = o:
-    if o.match == "connector" then o.connector
-    else identityOf (monitors.${o.monitor} or (throw
-      "nixdisplay.dynamicOutputs: layout output references monitor '${o.monitor}', which is not in nixdisplay.monitors."));
+  criteriaOf =
+    o:
+    if o.match == "connector" then
+      o.connector
+    else
+      identityOf (
+        monitors.${o.monitor}
+          or (throw "nixdisplay.dynamicOutputs: layout output references monitor '${o.monitor}', which is not in nixdisplay.monitors.")
+      );
 
   # `WIDTHxHEIGHT[@RATE]` -> `WIDTHxHEIGHT[@RATEHz]`. kanshi accepts a bare rate or an Hz-suffixed
   # one; normalised so the emitted file does not vary with how a layout happened to spell it.
-  normaliseMode = m:
-    let parts = builtins.match "([0-9]+x[0-9]+)(@([0-9.]+)([Hh][Zz])?)?" m;
+  normaliseMode =
+    m:
+    let
+      parts = builtins.match "([0-9]+x[0-9]+)(@([0-9.]+)([Hh][Zz])?)?" m;
     in
-    if parts == null then m
+    if parts == null then
+      m
     else
-      let wh = builtins.elemAt parts 0; rate = builtins.elemAt parts 2;
-      in if rate == null then wh else "${wh}@${rate}Hz";
+      let
+        wh = builtins.elemAt parts 0;
+        rate = builtins.elemAt parts 2;
+      in
+      if rate == null then wh else "${wh}@${rate}Hz";
 
   # ⚠ NO TRANSFORM INVERSION HERE, unlike the sway/scroll translator. sway's config parser calls
   # `invert_rotation_direction()` on every parse, so nixscroll has to emit 270 where the neutral
@@ -103,38 +117,50 @@ let
   # `zwlr_output_configuration_head_v1_set_transform`. The Wayland enum is the normative meaning
   # (wayland.xml: "90 degrees counter-clockwise"), which is the same direction `nixdisplay.layouts`
   # itself declares -- so the neutral value passes through untouched, exactly as nixniri emits it.
-  renderOutput = o:
-    let crit = ''"${criteriaOf o}"'';
+  renderOutput =
+    o:
+    let
+      crit = ''"${criteriaOf o}"'';
     in
     # `disable` stands alone -- mirroring both compositor translators, which short-circuit a
     # disabled entry to a single directive rather than also emitting mode/scale/position for an
     # output that will not be lit. Three translators of one vocabulary should not disagree here.
-    if !o.enable then "\toutput ${crit} disable"
+    if !o.enable then
+      "\toutput ${crit} disable"
     else
       "\toutput ${crit} enable"
       + lib.optionalString (o.mode != null) " mode ${normaliseMode o.mode}"
       # `position <x>,<y>` -- COMMA-separated, where sway/scroll want `position <x> <y>` with a
       # space. Same word, different grammar; kanshi.5 "OUTPUT DIRECTIVES".
-      + lib.optionalString (o.position != null) " position ${toString o.position.x},${toString o.position.y}"
+      + lib.optionalString (
+        o.position != null
+      ) " position ${toString o.position.x},${toString o.position.y}"
       + lib.optionalString (o.scale != null) " scale ${toString o.scale}"
       + " transform ${o.transform}";
 
-  renderProfile = name:
-    let l = layouts.${name} or (throw
-      "nixdisplay.dynamicOutputs.profiles names '${name}', which is not a declared nixdisplay.layouts entry.");
+  renderProfile =
+    name:
+    let
+      l =
+        layouts.${name}
+          or (throw "nixdisplay.dynamicOutputs.profiles names '${name}', which is not a declared nixdisplay.layouts entry.");
     in
     lib.concatStringsSep "\n" (
-      [ "# ${l.description}" "profile ${name} {" ]
+      [
+        "# ${l.description}"
+        "profile ${name} {"
+      ]
       ++ map renderOutput l.outputs
-      ++ lib.optional cfg.tolerateUnknownOutputs
-        "\t...output *  # absorb heads no entry above names -- see this file's header on why this is opt-in"
+      ++ lib.optional cfg.tolerateUnknownOutputs "\t...output *  # absorb heads no entry above names -- see this file's header on why this is opt-in"
       ++ [ "}" ]
     );
 
   # Every monitor a profile addresses by identity, for the alias assertion below.
-  referencedMonitors = lib.unique (lib.concatMap
-    (n: map (o: o.monitor) (lib.filter (o: o.match != "connector") (layouts.${n}.outputs or [ ])))
-    cfg.profiles);
+  referencedMonitors = lib.unique (
+    lib.concatMap (
+      n: map (o: o.monitor) (lib.filter (o: o.match != "connector") (layouts.${n}.outputs or [ ]))
+    ) cfg.profiles
+  );
 in
 {
   options.nixdisplay.dynamicOutputs = {
@@ -150,7 +176,11 @@ in
     profiles = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "external-4k-plus-pivot" "external-4k" "laptop-only" ];
+      example = [
+        "external-4k-plus-pivot"
+        "external-4k"
+        "laptop-only"
+      ];
       description = ''
         Names of `nixdisplay.layouts` entries to emit as kanshi profiles.
 

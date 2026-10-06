@@ -13,7 +13,10 @@
 # well. Evaluating a whole NixOS system to test them would prove the same thing far more slowly
 # while quietly making them look NixOS-coupled. `evalModules` plus the two-option stub below is
 # the entire host surface any of them reads.
-{ pkgs, lib ? pkgs.lib }:
+{
+  pkgs,
+  lib ? pkgs.lib,
+}:
 rec {
   # The whole of "a host", as far as these three modules are concerned: somewhere for assertions
   # and warnings to land. Both NixOS and system-manager declare these two options themselves —
@@ -25,8 +28,14 @@ rec {
   # "something failed", never which thing, and never that exactly one thing did.
   hostStub = { lib, ... }: {
     options = {
-      assertions = lib.mkOption { type = lib.types.listOf lib.types.anything; default = [ ]; };
-      warnings = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+      assertions = lib.mkOption {
+        type = lib.types.listOf lib.types.anything;
+        default = [ ];
+      };
+      warnings = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
     };
   };
 
@@ -44,8 +53,7 @@ rec {
   # consumer tried to define. Those never reach `assertions` at all: they throw out of the module
   # system, so `firedMessages` above cannot see them and only `tryEval` over a fully-forced config
   # can.
-  evalThrows = modules:
-    !(builtins.tryEval (builtins.deepSeq (evalWith modules) true)).success;
+  evalThrows = modules: !(builtins.tryEval (builtins.deepSeq (evalWith modules) true)).success;
 
   # ── The marker derivation, and why it is `pkgs.emptyFile` ───────────────────────────────────
   #
@@ -65,11 +73,13 @@ rec {
   #
   # The cost is that a passing check carries no name in its store path. That costs nothing here,
   # because a FAILING check never produces a path at all — it throws, with the message below.
-  report = name: results:
-    let failed = lib.attrNames (lib.filterAttrs (_: passed: !passed) results);
+  report =
+    name: results:
+    let
+      failed = lib.attrNames (lib.filterAttrs (_: passed: !passed) results);
     in
-    if failed == [ ]
-    then pkgs.emptyFile
+    if failed == [ ] then
+      pkgs.emptyFile
     else
       throw ''
         nixdisplay: ${name} — ${toString (lib.length failed)} of ${toString (lib.length (lib.attrNames results))} assertions failed:

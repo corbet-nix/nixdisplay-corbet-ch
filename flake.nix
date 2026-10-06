@@ -16,9 +16,13 @@
   # the whole input set.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs }:
+  outputs =
+    { self, nixpkgs }:
     let
-      forAllSystems = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
+      forAllSystems = nixpkgs.lib.genAttrs [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
     in
     {
       # ── IDENTITY AND GEOMETRY ─────────────────────────────────────────────────────────────
@@ -40,11 +44,23 @@
       # A convenience default for the common case (a host that addresses monitors by identity wants
       # both tables). No existing consumer imports `.default` — the import sites all name `.monitors`
       # and `.layouts` explicitly — so this bundling surprises nobody who does not ask for it.
-      nixosModules.default = { imports = [ ./modules/monitors.nix ./modules/layouts.nix ./modules/roles.nix ]; };
+      nixosModules.default = {
+        imports = [
+          ./modules/monitors.nix
+          ./modules/layouts.nix
+          ./modules/roles.nix
+        ];
+      };
       systemManagerModules.monitors = ./modules/monitors.nix;
       systemManagerModules.layouts = ./modules/layouts.nix;
       systemManagerModules.roles = ./modules/roles.nix;
-      systemManagerModules.default = { imports = [ ./modules/monitors.nix ./modules/layouts.nix ./modules/roles.nix ]; };
+      systemManagerModules.default = {
+        imports = [
+          ./modules/monitors.nix
+          ./modules/layouts.nix
+          ./modules/roles.nix
+        ];
+      };
 
       # ── DYNAMIC OUTPUT PROFILES ───────────────────────────────────────────────────────────
       # kanshi profiles generated from `nixdisplay.layouts`, for the one thing a compositor's own
@@ -65,13 +81,17 @@
       # the real modules against fixtures and assert every fired message. See each check's own header
       # for the silent runtime failure (a matcher that matches nothing; niri auto-placing a
       # wrongly-"overlapping" output and logging one warn line) it exists to make loud.
-      checks = forAllSystems (system:
-        let pkgs = nixpkgs.legacyPackages.${system}; in
+      checks = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
         {
           monitor-identity = import ./checks/monitor-identity.nix { inherit pkgs; };
           layout-geometry = import ./checks/layout-geometry.nix { inherit pkgs; };
-        });
+        }
+      );
 
-      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixpkgs-fmt);
+      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-rfc-style);
     };
 }
