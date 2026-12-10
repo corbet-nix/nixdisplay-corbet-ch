@@ -45,10 +45,10 @@ let
 
   mon = slug: cfg: (monitorsOnly { ${slug} = cfg; }).nixdisplay.monitors.${slug};
 
-  dell = {
-    make = "Dell Inc.";
-    model = "DELL U4323QE";
-    serial = "9BQR2P3";
+  exmon = {
+    make = "Example Corp";
+    model = "EX-MON-1";
+    serial = "SN0000001";
   };
 
   # The estate's real trap, declared exactly as it presents. See modules/monitors.nix's header:
@@ -61,31 +61,31 @@ let
   };
 
   collidingPair = monitorsOnly {
-    a = dell;
-    b = dell;
+    a = exmon;
+    b = exmon;
   };
   aliasCollision = monitorsOnly {
-    a = dell;
+    a = exmon;
     b = {
-      make = "Dell Inc.";
-      model = "DELL U2724DE";
+      make = "Example Corp";
+      model = "EX-MON-2";
       serial = "1AA2B3C";
-      aliases = [ dell ];
+      aliases = [ exmon ];
     };
   };
   threeWay = monitorsOnly {
-    a = dell;
-    b = dell;
-    c = dell // {
-      aliases = [ dell ];
+    a = exmon;
+    b = exmon;
+    c = exmon // {
+      aliases = [ exmon ];
     };
   };
   distinct = monitorsOnly {
-    a = dell;
+    a = exmon;
     b = {
-      make = "Dell Inc.";
-      model = "DELL U4323QE";
-      serial = "9BQR2P4";
+      make = "Example Corp";
+      model = "EX-MON-1";
+      serial = "SN0000002";
     };
   };
 
@@ -96,10 +96,10 @@ let
     };
   };
 
-  identifiableByIdentity = bothTables { u4323qe = dell; } {
+  identifiableByIdentity = bothTables { exmon1 = exmon; } {
     desk = {
       description = "one panel";
-      outputs = [ { monitor = "u4323qe"; } ];
+      outputs = [ { monitor = "exmon1"; } ];
     };
   };
 
@@ -121,7 +121,7 @@ let
   results = {
     # ── THE DERIVATION ────────────────────────────────────────────────────────────────────────
     "identifier is make, model and serial joined by single spaces" =
-      (mon "a" dell).identifier == "Dell Inc. DELL U4323QE 9BQR2P3";
+      (mon "a" exmon).identifier == "Example Corp EX-MON-1 SN0000001";
 
     # `Unknown` is the literal both compositors substitute. Anything else here is a matcher that
     # matches nothing, and neither compositor calls that an error.
@@ -140,27 +140,27 @@ let
 
     "an alias derives its own identifier by the same rule" =
       (mon "a" (
-        dell
+        exmon
         // {
           aliases = [
             {
-              make = "Dell Inc.";
-              model = "DELL U4323QE (USB-C)";
-              serial = "9BQR2P3";
+              make = "Example Corp";
+              model = "EX-MON-1 (USB-C)";
+              serial = "SN0000001";
             }
           ];
         }
       )).aliases == [
         {
-          make = "Dell Inc.";
-          model = "DELL U4323QE (USB-C)";
-          serial = "9BQR2P3";
-          identifier = "Dell Inc. DELL U4323QE (USB-C) 9BQR2P3";
+          make = "Example Corp";
+          model = "EX-MON-1 (USB-C)";
+          serial = "SN0000001";
+          identifier = "Example Corp EX-MON-1 (USB-C) SN0000001";
         }
       ];
 
     # ── identifiable ──────────────────────────────────────────────────────────────────────────
-    "a real 0xFF serial descriptor is identifiable" = (mon "a" dell).identifiable;
+    "a real 0xFF serial descriptor is identifiable" = (mon "a" exmon).identifiable;
 
     "a null serial is not identifiable" =
       !(mon "a" {
@@ -174,14 +174,14 @@ let
     "libdisplay-info's 0x-fallback serial is not identifiable" = !(mon "a" la2306Fallback).identifiable;
 
     "the 0x-fallback is detected in either hex case" =
-      !(mon "a" (dell // { serial = "0xDEADbeef"; })).identifiable;
+      !(mon "a" (exmon // { serial = "0xDEADbeef"; })).identifiable;
 
     # The pattern must be exactly eight digits: a genuine serial that merely starts with 0x is a
     # serial, and treating it as no-identity would push a perfectly addressable panel onto
     # connector matching for nothing.
     "a 0x string of the wrong length is a real serial" =
-      (mon "a" (dell // { serial = "0x0101010"; })).identifiable
-      && (mon "a" (dell // { serial = "0x0101010101"; })).identifiable;
+      (mon "a" (exmon // { serial = "0x0101010"; })).identifiable
+      && (mon "a" (exmon // { serial = "0x0101010101"; })).identifiable;
 
     # ── THE UNIQUENESS ASSERTION ──────────────────────────────────────────────────────────────
     "two monitors with one identity collide" =
@@ -191,7 +191,7 @@ let
       let
         m = lib.head (firedMessages collidingPair);
       in
-      lib.hasInfix ''"Dell Inc. DELL U4323QE 9BQR2P3"'' m
+      lib.hasInfix ''"Example Corp EX-MON-1 SN0000001"'' m
       && lib.hasInfix "nixdisplay.monitors.a" m
       && lib.hasInfix "nixdisplay.monitors.b" m;
 

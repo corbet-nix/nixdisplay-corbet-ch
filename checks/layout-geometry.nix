@@ -170,9 +170,9 @@ let
     withRegistry
       {
         big = {
-          make = "Dell Inc.";
-          model = "DELL U4323QE";
-          serial = "9BQR2P3";
+          make = "Example Corp";
+          model = "EX-MON-1";
+          serial = "SN0000001";
           nativeMode = "3840x2160@60";
         };
       }

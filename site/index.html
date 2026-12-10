@@ -205,13 +205,13 @@
         <h3>2. Import the registries and declare your hardware</h3>
         <pre><code>imports = [ inputs.nixdisplay.nixosModules.default ];
 
-nixdisplay.monitors.dell = {
-  make = "Dell Inc."; model = "DELL U4323QE"; serial = "9BQR2P3";
+nixdisplay.monitors.exmon = {
+  make = "Example Corp"; model = "EX-MON-1"; serial = "SN0000001";
   nativeMode = "3840x2160@60";
 };
 nixdisplay.layouts.desk = {
   description = "one 4K panel";
-  outputs = [ { monitor = "dell"; position = { x = 0; y = 0; }; } ];
+  outputs = [ { monitor = "exmon"; position = { x = 0; y = 0; }; } ];
 };</code></pre>
       </div>
       <div class="install-method">

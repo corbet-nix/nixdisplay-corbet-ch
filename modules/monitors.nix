@@ -67,10 +67,10 @@ let
   edidOptions = {
     make = mkOption {
       type = types.str;
-      example = "Dell Inc.";
+      example = "Example Corp";
       description = ''
         The vendor NAME as the compositors report it — the expanded string, not the three-letter
-        PNP id. EDID stores the manufacturer as a packed PNP id (`DEL`), and libdisplay-info
+        PNP id. EDID stores the manufacturer as a packed PNP id (`EXC`), and libdisplay-info
         expands it against the UEFI PNP-id registry before either compositor sees it, so a
         matcher written with the raw id matches nothing. Take this from the compositor's own
         output listing (`niri msg outputs`, `swaymsg -t get_outputs`) rather than from a
@@ -80,7 +80,7 @@ let
 
     model = mkOption {
       type = types.str;
-      example = "DELL U4323QE";
+      example = "EX-MON-1";
       description = ''
         The model as carried by the EDID 0xFC (display-name) descriptor. Frequently NOT the
         marketing name and frequently oddly cased — vendors write whatever fits the 13-byte
@@ -92,7 +92,7 @@ let
     serial = mkOption {
       type = types.nullOr types.str;
       default = null;
-      example = "9BQR2P3";
+      example = "SN0000001";
       description = ''
         The serial as carried by the EDID 0xFF (serial-string) descriptor, or `null` for a panel
         that ships no such descriptor. `null` renders as the literal `Unknown` inside
@@ -140,7 +140,7 @@ let
         type = types.listOf (types.submodule identityModule);
         default = [ ];
         example = lib.literalExpression ''
-          [ { make = "Dell Inc."; model = "DELL U4323QE"; serial = "9BQR2P3"; } ]
+          [ { make = "Example Corp"; model = "EX-MON-1"; serial = "SN0000001"; } ]
         '';
         description = ''
           Per-INPUT EDID variants of the SAME panel. Not a list of other monitors: a single panel
@@ -311,10 +311,10 @@ in
     default = { };
     example = lib.literalExpression ''
       {
-        u4323qe = {
-          make = "Dell Inc.";
-          model = "DELL U4323QE";
-          serial = "9BQR2P3";
+        exmon1 = {
+          make = "Example Corp";
+          model = "EX-MON-1";
+          serial = "SN0000001";
           nativeMode = "3840x2160@60";
           physicalSize = { widthMm = 941; heightMm = 529; };
         };

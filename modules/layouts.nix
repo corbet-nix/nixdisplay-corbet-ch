@@ -255,7 +255,7 @@ let
       monitor = mkOption {
         type = types.nullOr types.str;
         default = null;
-        example = "u4323qe";
+        example = "exmon1";
         description = ''
           A slug into `nixdisplay.monitors` -- the panel this entry configures, wherever it is
           plugged in. Exactly one of `monitor` or `connector` must be set: the two are the two
@@ -487,7 +487,7 @@ in
         docked = {
           description = "Docked at the desk: 43\" 4K centre, laptop panel off.";
           outputs = [
-            { monitor = "u4323qe"; mode = "3840x2160@60"; scale = 1.5; position = { x = 0; y = 0; }; }
+            { monitor = "exmon1"; mode = "3840x2160@60"; scale = 1.5; position = { x = 0; y = 0; }; }
             { connector = "eDP-1"; match = "connector"; enable = false; }
           ];
         };
